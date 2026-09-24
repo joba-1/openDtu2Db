@@ -1,0 +1,16 @@
+[Unit]
+Description=OpenDTU to InfluxDB for MQTT topic %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+# Reads /etc/OpenDtu2Db.ini (hosts are the service aliases mqtt / influx)
+WorkingDirectory=@PREFIX@
+ExecStart=@PREFIX@/.venv/bin/python -u @PREFIX@/openDtu2Db.py %i
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
