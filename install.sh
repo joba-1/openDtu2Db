@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installer for openDtu2Db (OpenDTU MQTT -> InfluxDB).
 #
-# Installs into $PREFIX (default /usr/local/lib/openDtu2Db) with its own venv
+# Installs into $PREFIX (default /usr/local/lib/openDtu2Db) with its own venv (uv-managed Python)
 # and the template unit openDtu2Db@.service, which runs from there, never from
 # the checkout (wiki:ScheduledJobs). Configuration: /etc/OpenDtu2Db.ini (mode
 # 600, see OpenDtu2Db_sample.ini); use the service aliases "mqtt" and "influx"
@@ -13,9 +13,17 @@ PREFIX="${OPENDTU2DB_PREFIX:-/usr/local/lib/openDtu2Db}"
 SERVICE_USER="${SUDO_USER:-$USER}"
 
 sudo install -d -m 0755 "$PREFIX"
-[ -x "$PREFIX/.venv/bin/python" ] || sudo python3 -m venv "$PREFIX/.venv"
-sudo "$PREFIX/.venv/bin/pip" install --quiet --upgrade pip
-sudo "$PREFIX/.venv/bin/pip" install --quiet "paho-mqtt<2" requests
+# Python comes from uv, not from the distribution: Tumbleweed bumps python3 and
+# later drops the old version, which would break the venv. The interpreter is
+# shared in /usr/local/lib/python; change PYTHON_VERSION deliberately.
+PYTHON_VERSION="${PYTHON_VERSION:-3.13}"
+UVPY=/usr/local/lib/python
+sudo env UV_PYTHON_INSTALL_DIR="$UVPY" uv python install --quiet --no-bin "$PYTHON_VERSION"
+if ! grep -qs "^home = $UVPY/cpython-$PYTHON_VERSION-" "$PREFIX/.venv/pyvenv.cfg"; then
+    echo "Creating venv $PREFIX/.venv (Python $PYTHON_VERSION) ..."
+    sudo env UV_PYTHON_INSTALL_DIR="$UVPY" uv venv --quiet --clear --managed-python --python "$PYTHON_VERSION" "$PREFIX/.venv"
+fi
+sudo uv pip install --quiet --python "$PREFIX/.venv/bin/python" "paho-mqtt<2" requests
 sudo install -m 0755 "$SCRIPT_DIR/openDtu2Db.py" "$PREFIX/openDtu2Db.py"
 [ -f /etc/OpenDtu2Db.ini ] || echo "WARNING: /etc/OpenDtu2Db.ini missing (see OpenDtu2Db_sample.ini)" >&2
 
